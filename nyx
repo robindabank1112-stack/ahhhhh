@@ -171,7 +171,17 @@ NotifList.VerticalAlignment = Enum.VerticalAlignment.Bottom
 Pad(NotifHolder, 0, 16, 0, 0)
 
 local function Notify(title, body, duration, kind)
-  duration = duration or 3
+  -- accept table: Notify({Title="x", Body="y", Duration=3, Kind="success"})
+  if type(title) == "table" then
+    local t = title
+    title    = t.Title    or t[1] or ""
+    body     = t.Body     or t[2] or ""
+    duration = t.Duration or t[3] or 3
+    kind     = t.Kind     or t[4]
+  end
+  title    = tostring(title    or "")
+  body     = tostring(body     or "")
+  duration = tonumber(duration) or 3
   local accent = T.Accent
   if kind == "success" then accent = T.Success
   elseif kind == "danger" then accent = T.Danger
@@ -253,7 +263,14 @@ end
 -- Library
 -- ──────────────────────────────────────────────────────────────────────────────
 local NyxLib = {}
-NyxLib.Notify = Notify
+-- expose as method so both NyxLib:Notify(...) and NyxLib.Notify(...) work
+function NyxLib:Notify(title, body, duration, kind)
+  -- when called with colon, self = NyxLib; shift args if title is the library table
+  if type(title) == "table" and title == self then
+    title, body, duration, kind = body, duration, kind, nil
+  end
+  Notify(title, body, duration, kind)
+end
 
 function NyxLib:CreateWindow(title, toggleKey)
   title     = title     or "NyxLib"
