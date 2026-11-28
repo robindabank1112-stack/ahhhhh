@@ -599,13 +599,15 @@ function NyxLib:CreateWindow(opts)
       for _, t in ipairs(self._tabs) do
         t.Content.Visible = false
         Tween(t.Btn, { BackgroundTransparency = 1 })
-        Tween(t.Btn.Label,      { TextColor3 = Theme.TextDim, Font = Enum.Font.Gotham })
-        Tween(t.Btn.Indicator,  { Size = UDim2.new(0, 2, 0, 0), Position = UDim2.new(0, 0, 0.5, 0) })
+        t.Btn.Label.Font = Enum.Font.Gotham
+        Tween(t.Btn.Label,     { TextColor3 = Theme.TextDim })
+        Tween(t.Btn.Indicator, { Size = UDim2.new(0, 2, 0, 0), Position = UDim2.new(0, 0, 0.5, 0) })
       end
       -- activate this
       Content.Visible = true
       Tween(TabBtn, { BackgroundTransparency = 0.7, BackgroundColor3 = Theme.Surface2 })
-      Tween(TabBtn.Label, { TextColor3 = Theme.AccentLite })
+      TabBtn.Label.Font = Enum.Font.GothamBold
+      Tween(TabBtn.Label,     { TextColor3 = Theme.AccentLite })
       Tween(TabBtn.Indicator, { Size = UDim2.new(0, 2, 0.6, 0), Position = UDim2.new(0, 0, 0.2, 0) })
       self._activeTab = Tab
     end
