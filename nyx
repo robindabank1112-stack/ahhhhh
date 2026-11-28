@@ -1,38 +1,14 @@
 --[[
-  NyxLib — Luau UI Library v2.0
-  Clean rewrite. Tested patterns only.
-
-  USAGE:
-    local NyxLib = loadstring(game:HttpGet("..."))()
-
-    local Window = NyxLib:CreateWindow("My Script", Enum.KeyCode.Insert)
-    local Tab    = Window:AddTab("Combat")
-    local Box    = Tab:AddBox("Aimbot")
-
-    Box:AddToggle("SilentAim", "Silent Aim", false, function(v) end)
-    Box:AddSlider("FOV", "FOV", 1, 180, 45, 1, function(v) end)
-    Box:AddDropdown("Part", "Target Part", {"Head","Torso","Nearest"}, "Head", function(v) end)
-    Box:AddButton("Inject", function() end)
-    Box:AddTextbox("Player", "Search player", "", function(v) end)
-    Box:AddKeybind("Toggle", "Toggle ESP", Enum.KeyCode.F, function(k) end)
-    Box:AddColorPicker("ESPCol", "ESP Color", Color3.fromRGB(92,111,255), function(c) end)
-    Box:AddLabel("Some info text here")
-
-    NyxLib:Notify("Title", "Body text", 3)
+  NyxLib — Luau UI Library v2.1
+  Fixes: tab switching, dropdown item selection
 ]]
 
--- ──────────────────────────────────────────────────────────────────────────────
--- Services
--- ──────────────────────────────────────────────────────────────────────────────
 local Players          = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
 local TweenService     = game:GetService("TweenService")
 local RunService       = game:GetService("RunService")
 local LocalPlayer      = Players.LocalPlayer
 
--- ──────────────────────────────────────────────────────────────────────────────
--- Theme
--- ──────────────────────────────────────────────────────────────────────────────
 local T = {
   Bg        = Color3.fromRGB(13,  15,  22),
   Surface   = Color3.fromRGB(20,  23,  34),
@@ -54,18 +30,10 @@ local T = {
 local TI      = TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 local TI_SLOW = TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 
--- ──────────────────────────────────────────────────────────────────────────────
--- Helpers
--- ──────────────────────────────────────────────────────────────────────────────
 local function New(cls, props)
   local o = Instance.new(cls)
   for k, v in pairs(props) do
-    if k ~= "Parent" then
-      local ok, err = pcall(function() o[k] = v end)
-      if not ok then
-        warn("NyxLib/New: failed to set " .. tostring(k) .. " on " .. cls .. ": " .. tostring(err))
-      end
-    end
+    if k ~= "Parent" then pcall(function() o[k] = v end) end
   end
   if props.Parent then o.Parent = props.Parent end
   return o
@@ -102,23 +70,6 @@ end
 
 local function Tw(inst, props, info)
   TweenService:Create(inst, info or TI, props):Play()
-end
-
--- Only tween Color3 and number properties — never Font, Size of ScrollingFrame, etc.
-local SAFE_TWEEN = {
-  BackgroundColor3=true, BackgroundTransparency=true,
-  TextColor3=true, ImageColor3=true,
-  BorderColor3=true, Size=true, Position=true,
-  ImageTransparency=true,
-}
-local function SafeTw(inst, props, info)
-  local safe = {}
-  for k, v in pairs(props) do
-    if SAFE_TWEEN[k] then safe[k] = v end
-  end
-  if next(safe) then
-    TweenService:Create(inst, info or TI, safe):Play()
-  end
 end
 
 local function GetGui()
@@ -160,23 +111,20 @@ local function Drag(frame, handle)
   end)
 end
 
--- ──────────────────────────────────────────────────────────────────────────────
--- Notification system
--- ──────────────────────────────────────────────────────────────────────────────
-local NotifSG   = GetGui(); NotifSG.Name = "NyxNotif"
+-- ── Notifications ─────────────────────────────────────────────────────────────
+local NotifSG     = GetGui(); NotifSG.Name = "NyxNotif"
 local NotifHolder = New("Frame", {
-  Name                  = "Holder",
-  Size                  = UDim2.new(0,280,1,0),
-  Position              = UDim2.new(1,-292,0,0),
+  Name                   = "Holder",
+  Size                   = UDim2.new(0,280,1,0),
+  Position               = UDim2.new(1,-292,0,0),
   BackgroundTransparency = 1,
-  Parent                = NotifSG,
+  Parent                 = NotifSG,
 })
 local NotifList = List(NotifHolder, Enum.FillDirection.Vertical, UDim.new(0,6))
 NotifList.VerticalAlignment = Enum.VerticalAlignment.Bottom
 Pad(NotifHolder, 0, 16, 0, 0)
 
 local function Notify(title, body, duration, kind)
-  -- accept table: Notify({Title="x", Body="y", Duration=3, Kind="success"})
   if type(title) == "table" then
     local t = title
     title    = t.Title    or t[1] or ""
@@ -193,17 +141,18 @@ local function Notify(title, body, duration, kind)
   elseif kind == "warning" then accent = T.Warn end
 
   local frame = New("Frame", {
-    Name                  = "N",
-    Size                  = UDim2.new(1,0,0,52),
-    BackgroundColor3      = T.Surface,
+    Name                   = "N",
+    Size                   = UDim2.new(1,0,0,52),
+    BackgroundColor3       = T.Surface,
     BackgroundTransparency = 0.1,
-    Parent                = NotifHolder,
+    Parent                 = NotifHolder,
   })
   Corner(frame, UDim.new(0,4))
   Stroke(frame, T.BorderHi)
 
   New("Frame", {
     Name             = "Bar",
+    Size             = UDim2.fromOffset(2, frame.AbsoluteSize.Y == 0 and 52 or frame.AbsoluteSize.Y),
     Size             = UDim2.new(0,2,1,0),
     BackgroundColor3 = accent,
     BorderSizePixel  = 0,
@@ -211,34 +160,34 @@ local function Notify(title, body, duration, kind)
   })
 
   local inner = New("Frame", {
-    Size                  = UDim2.new(1,-2,1,0),
-    Position              = UDim2.fromOffset(2,0),
+    Size                   = UDim2.new(1,-2,1,0),
+    Position               = UDim2.fromOffset(2,0),
     BackgroundTransparency = 1,
-    Parent                = frame,
+    Parent                 = frame,
   })
   Pad(inner,8,8,10,10)
 
   New("TextLabel", {
-    Size              = UDim2.new(1,0,0,16),
+    Size                   = UDim2.new(1,0,0,16),
     BackgroundTransparency = 1,
-    Text              = title or "",
-    TextColor3        = T.Text,
-    Font              = Enum.Font.GothamBold,
-    TextSize          = 12,
-    TextXAlignment    = Enum.TextXAlignment.Left,
-    Parent            = inner,
+    Text                   = title,
+    TextColor3             = T.Text,
+    Font                   = Enum.Font.GothamBold,
+    TextSize               = 12,
+    TextXAlignment         = Enum.TextXAlignment.Left,
+    Parent                 = inner,
   })
   New("TextLabel", {
-    Size              = UDim2.new(1,0,0,16),
-    Position          = UDim2.fromOffset(0,18),
+    Size                   = UDim2.new(1,0,0,16),
+    Position               = UDim2.fromOffset(0,18),
     BackgroundTransparency = 1,
-    Text              = body or "",
-    TextColor3        = T.TextDim,
-    Font              = Enum.Font.Gotham,
-    TextSize          = 11,
-    TextXAlignment    = Enum.TextXAlignment.Left,
-    TextWrapped       = true,
-    Parent            = inner,
+    Text                   = body,
+    TextColor3             = T.TextDim,
+    Font                   = Enum.Font.Gotham,
+    TextSize               = 11,
+    TextXAlignment         = Enum.TextXAlignment.Left,
+    TextWrapped            = true,
+    Parent                 = inner,
   })
 
   local pb = New("Frame", {
@@ -264,13 +213,10 @@ local function Notify(title, body, duration, kind)
   end)
 end
 
--- ──────────────────────────────────────────────────────────────────────────────
--- Library
--- ──────────────────────────────────────────────────────────────────────────────
+-- ── Library ───────────────────────────────────────────────────────────────────
 local NyxLib = {}
--- expose as method so both NyxLib:Notify(...) and NyxLib.Notify(...) work
+
 function NyxLib:Notify(title, body, duration, kind)
-  -- when called with colon, self = NyxLib; shift args if title is the library table
   if type(title) == "table" and title == self then
     title, body, duration, kind = body, duration, kind, nil
   end
@@ -283,10 +229,9 @@ function NyxLib:CreateWindow(title, toggleKey)
 
   local GUI = GetGui(); GUI.Name = "NyxLib_" .. title
 
-  -- Root
-  local vp    = workspace.CurrentCamera.ViewportSize
-  local W, H  = 530, 390
-  local Root  = New("Frame", {
+  local vp   = workspace.CurrentCamera.ViewportSize
+  local W, H = 530, 390
+  local Root = New("Frame", {
     Name             = "Root",
     Size             = UDim2.fromOffset(W, H),
     Position         = UDim2.fromOffset(math.floor(vp.X/2 - W/2), math.floor(vp.Y/2 - H/2)),
@@ -297,7 +242,7 @@ function NyxLib:CreateWindow(title, toggleKey)
   Corner(Root, UDim.new(0,5))
   Stroke(Root, T.Border)
 
-  -- ── Titlebar ──────────────────────────────────────────────────────────────
+  -- Titlebar
   local Titlebar = New("Frame", {
     Name             = "Titlebar",
     Size             = UDim2.new(1,0,0,36),
@@ -313,7 +258,6 @@ function NyxLib:CreateWindow(title, toggleKey)
     BorderSizePixel  = 0,
     Parent           = Titlebar,
   })
-  -- accent dot
   local dot = New("Frame", {
     Size             = UDim2.fromOffset(6,6),
     Position         = UDim2.new(0,12,0.5,-3),
@@ -322,21 +266,19 @@ function NyxLib:CreateWindow(title, toggleKey)
     Parent           = Titlebar,
   })
   Corner(dot, UDim.new(1,0))
-
   New("TextLabel", {
-    Size              = UDim2.new(1,-80,1,0),
-    Position          = UDim2.fromOffset(24,0),
+    Size                   = UDim2.new(1,-80,1,0),
+    Position               = UDim2.fromOffset(24,0),
     BackgroundTransparency = 1,
-    Text              = title,
-    TextColor3        = T.Text,
-    Font              = Enum.Font.GothamBold,
-    TextSize          = 13,
-    TextXAlignment    = Enum.TextXAlignment.Left,
-    ZIndex            = 2,
-    Parent            = Titlebar,
+    Text                   = title,
+    TextColor3             = T.Text,
+    Font                   = Enum.Font.GothamBold,
+    TextSize               = 13,
+    TextXAlignment         = Enum.TextXAlignment.Left,
+    ZIndex                 = 2,
+    Parent                 = Titlebar,
   })
 
-  -- close / minimize
   local function CtrlBtn(sym, xOff, dangerHover)
     local b = New("TextButton", {
       Size              = UDim2.fromOffset(20,20),
@@ -364,29 +306,21 @@ function NyxLib:CreateWindow(title, toggleKey)
 
   local CloseBtn = CtrlBtn("X", 8, true)
   local MinBtn   = CtrlBtn("-", 32, false)
-
   Drag(Root, Titlebar)
 
-  -- minimize
   local minimized = false
   MinBtn.MouseButton1Click:Connect(function()
     minimized = not minimized
     Root.Size = minimized and UDim2.fromOffset(W, 36) or UDim2.fromOffset(W, H)
     MinBtn.Text = minimized and "+" or "-"
   end)
-  CloseBtn.MouseButton1Click:Connect(function()
-    GUI:Destroy()
-  end)
-
-  -- toggle key
+  CloseBtn.MouseButton1Click:Connect(function() GUI:Destroy() end)
   UserInputService.InputBegan:Connect(function(inp, gpe)
     if gpe then return end
-    if inp.KeyCode == toggleKey then
-      Root.Visible = not Root.Visible
-    end
+    if inp.KeyCode == toggleKey then Root.Visible = not Root.Visible end
   end)
 
-  -- ── Sidebar ───────────────────────────────────────────────────────────────
+  -- Sidebar
   local SideW = 112
   local Sidebar = New("ScrollingFrame", {
     Name                  = "Sidebar",
@@ -408,31 +342,68 @@ function NyxLib:CreateWindow(title, toggleKey)
     BorderSizePixel  = 0,
     Parent           = Sidebar,
   })
-  local SideList = List(Sidebar, Enum.FillDirection.Vertical, UDim.new(0,2))
+  List(Sidebar, Enum.FillDirection.Vertical, UDim.new(0,2))
   Pad(Sidebar, 8, 8, 6, 6)
 
-  -- ── Content area ──────────────────────────────────────────────────────────
   local ContentArea = New("Frame", {
-    Name                  = "ContentArea",
-    Size                  = UDim2.new(1, -SideW, 1, -36),
-    Position              = UDim2.fromOffset(SideW, 36),
+    Name                   = "ContentArea",
+    Size                   = UDim2.new(1, -SideW, 1, -36),
+    Position               = UDim2.fromOffset(SideW, 36),
     BackgroundTransparency = 1,
-    ClipsDescendants      = true,
-    Parent                = Root,
+    ClipsDescendants       = true,
+    Parent                 = Root,
   })
 
-  -- ── Window API ────────────────────────────────────────────────────────────
-  local Window = { _tabs = {}, _active = nil }
+  -- ── Window API ──────────────────────────────────────────────────────────────
+  -- FIX: store tabs as fully-formed objects before any Activate() runs.
+  local Window = { _tabs = {}, _activeTab = nil }
+
+  -- FIX: centralised activate function that safely iterates fully-formed tabs.
+  local function ActivateTab(targetTab)
+    for _, t in ipairs(Window._tabs) do
+      t._content.Visible              = false
+      t._btn.BackgroundTransparency   = 1
+      t._btn.BackgroundColor3         = T.Surface
+      t._lbl.TextColor3               = T.TextDim
+      t._lbl.Font                     = Enum.Font.Gotham
+      t._ind.Size                     = UDim2.fromOffset(2, 0)
+    end
+    targetTab._content.Visible            = true
+    targetTab._btn.BackgroundTransparency = 0.7
+    targetTab._btn.BackgroundColor3       = T.Surface2
+    targetTab._lbl.TextColor3             = T.AccentLt
+    targetTab._lbl.Font                   = Enum.Font.GothamBold
+    Tw(targetTab._ind, { Size = UDim2.fromOffset(2, 16) })
+    Window._activeTab = targetTab
+  end
 
   function Window:AddTab(name)
-    -- Sidebar button
-    local TabBtn = New("TextButton", {
-      Size              = UDim2.new(1,0,0,28),
-      BackgroundColor3  = T.Surface,
+    -- Build the content frame first
+    local Content = New("ScrollingFrame", {
+      Name                  = "Content_" .. name,
+      Size                  = UDim2.fromScale(1,1),
       BackgroundTransparency = 1,
-      Text              = "",
-      AutoButtonColor   = false,
-      Parent            = Sidebar,
+      BorderSizePixel       = 0,
+      ScrollBarThickness    = 3,
+      ScrollBarImageColor3  = T.BorderHi,
+      CanvasSize            = UDim2.new(0,0,0,0),
+      AutomaticCanvasSize   = Enum.AutomaticSize.Y,
+      ScrollingDirection    = Enum.ScrollingDirection.Y,
+      ClipsDescendants      = true,
+      Visible               = false,         -- hidden until activated
+      Parent                = ContentArea,
+    })
+    List(Content, Enum.FillDirection.Vertical, UDim.new(0,6))
+    Pad(Content, 10, 10, 10, 10)
+
+    -- Build the sidebar button
+    local TabBtn = New("TextButton", {
+      Size                   = UDim2.new(1,0,0,28),
+      BackgroundColor3       = T.Surface,
+      BackgroundTransparency = 1,
+      Text                   = "",
+      AutoButtonColor        = false,
+      Parent                 = Sidebar,
     })
     Corner(TabBtn, UDim.new(0,3))
 
@@ -447,79 +418,51 @@ function NyxLib:CreateWindow(title, toggleKey)
     Corner(Ind, UDim.new(1,0))
 
     local TabLbl = New("TextLabel", {
-      Size              = UDim2.new(1,-10,1,0),
-      Position          = UDim2.fromOffset(10,0),
+      Size                   = UDim2.new(1,-10,1,0),
+      Position               = UDim2.fromOffset(10,0),
       BackgroundTransparency = 1,
-      Text              = name,
-      TextColor3        = T.TextDim,
-      Font              = Enum.Font.Gotham,
-      TextSize          = 12,
-      TextXAlignment    = Enum.TextXAlignment.Left,
-      Parent            = TabBtn,
+      Text                   = name,
+      TextColor3             = T.TextDim,
+      Font                   = Enum.Font.Gotham,
+      TextSize               = 12,
+      TextXAlignment         = Enum.TextXAlignment.Left,
+      Parent                 = TabBtn,
     })
 
-    -- Content scroll frame
-    local Content = New("ScrollingFrame", {
-      Name                  = "Content_" .. name,
-      Size                  = UDim2.fromScale(1,1),
-      BackgroundTransparency = 1,
-      BorderSizePixel       = 0,
-      ScrollBarThickness    = 3,
-      ScrollBarImageColor3  = T.BorderHi,
-      CanvasSize            = UDim2.new(0,0,0,0),
-      AutomaticCanvasSize   = Enum.AutomaticSize.Y,
-      ScrollingDirection    = Enum.ScrollingDirection.Y,
-      ClipsDescendants      = true,
-      Visible               = false,
-      Parent                = ContentArea,
-    })
-    local ContentList = List(Content, Enum.FillDirection.Vertical, UDim.new(0,6))
-    Pad(Content, 10, 10, 10, 10)
+    -- FIX: build the full Tab record BEFORE inserting into Window._tabs
+    local Tab = {
+      _content = Content,
+      _btn     = TabBtn,
+      _lbl     = TabLbl,
+      _ind     = Ind,
+    }
 
-    -- Tab state
-    local Tab    = { _content = Content }
-    local isActive = false
+    -- FIX: insert before wiring click so ActivateTab sees all fields
+    table.insert(Window._tabs, Tab)
 
-    local function Activate()
-      -- deactivate all
-      for _, t in ipairs(Window._tabs) do
-        t._content.Visible = false
-        t._btn.BackgroundTransparency = 1
-        t._lbl.TextColor3 = T.TextDim
-        t._lbl.Font       = Enum.Font.Gotham
-        t._ind.Size       = UDim2.fromOffset(2,0)
-      end
-      Content.Visible = true
-      TabBtn.BackgroundTransparency = 0.7
-      TabBtn.BackgroundColor3 = T.Surface2
-      TabLbl.TextColor3 = T.AccentLt
-      TabLbl.Font       = Enum.Font.GothamBold
-      Tw(Ind, { Size = UDim2.fromOffset(2, 16) })
-      Window._active = Tab
-    end
-
-    Tab._btn = TabBtn
-    Tab._lbl = TabLbl
-    Tab._ind = Ind
-
-    TabBtn.MouseButton1Click:Connect(Activate)
+    -- Wire up click and hover
+    TabBtn.MouseButton1Click:Connect(function()
+      ActivateTab(Tab)
+    end)
     TabBtn.MouseEnter:Connect(function()
-      if Window._active ~= Tab then
+      if Window._activeTab ~= Tab then
         TabBtn.BackgroundTransparency = 0.9
         TabLbl.TextColor3 = T.Text
       end
     end)
     TabBtn.MouseLeave:Connect(function()
-      if Window._active ~= Tab then
+      if Window._activeTab ~= Tab then
         TabBtn.BackgroundTransparency = 1
         TabLbl.TextColor3 = T.TextDim
       end
     end)
 
-    table.insert(Window._tabs, Tab)
-    if #Window._tabs == 1 then Activate() end
+    -- Auto-activate the first tab
+    if #Window._tabs == 1 then
+      ActivateTab(Tab)
+    end
 
-    -- ── Box API ─────────────────────────────────────────────────────────────
+    -- ── Box API ───────────────────────────────────────────────────────────────
     function Tab:AddBox(boxTitle)
       local BoxFrame = New("Frame", {
         Size             = UDim2.new(1,0,0,0),
@@ -531,7 +474,6 @@ function NyxLib:CreateWindow(title, toggleKey)
       Corner(BoxFrame, UDim.new(0,4))
       Stroke(BoxFrame, T.Border)
 
-      -- box title bar
       local TitleBar = New("Frame", {
         Size             = UDim2.new(1,0,0,26),
         BackgroundColor3 = T.Surface2,
@@ -539,7 +481,6 @@ function NyxLib:CreateWindow(title, toggleKey)
         Parent           = BoxFrame,
       })
       Corner(TitleBar, UDim.new(0,4))
-      -- cover bottom corners of title bar
       New("Frame", {
         Size             = UDim2.new(1,0,0.5,0),
         Position         = UDim2.new(0,0,0.5,0),
@@ -555,37 +496,36 @@ function NyxLib:CreateWindow(title, toggleKey)
         Parent           = TitleBar,
       })
       New("TextLabel", {
-        Size              = UDim2.new(1,-12,1,0),
-        Position          = UDim2.fromOffset(10,0),
+        Size                   = UDim2.new(1,-12,1,0),
+        Position               = UDim2.fromOffset(10,0),
         BackgroundTransparency = 1,
-        Text              = boxTitle or "",
-        TextColor3        = T.TextDim,
-        Font              = Enum.Font.GothamBold,
-        TextSize          = 11,
-        TextXAlignment    = Enum.TextXAlignment.Left,
-        Parent            = TitleBar,
+        Text                   = boxTitle or "",
+        TextColor3             = T.TextDim,
+        Font                   = Enum.Font.GothamBold,
+        TextSize               = 11,
+        TextXAlignment         = Enum.TextXAlignment.Left,
+        Parent                 = TitleBar,
       })
 
       local ItemsFrame = New("Frame", {
-        Size             = UDim2.new(1,0,0,0),
-        Position         = UDim2.fromOffset(0,26),
+        Size                   = UDim2.new(1,0,0,0),
+        Position               = UDim2.fromOffset(0,26),
         BackgroundTransparency = 1,
-        AutomaticSize    = Enum.AutomaticSize.Y,
-        Parent           = BoxFrame,
+        AutomaticSize          = Enum.AutomaticSize.Y,
+        Parent                 = BoxFrame,
       })
-      local ItemsList = List(ItemsFrame, Enum.FillDirection.Vertical, UDim.new(0,0))
+      List(ItemsFrame, Enum.FillDirection.Vertical, UDim.new(0,0))
       Pad(ItemsFrame, 4, 6, 0, 0)
 
       local Box = {}
 
-      -- ── Helper: make a row ─────────────────────────────────────────────────
       local function Row(height)
         local r = New("Frame", {
-          Size             = UDim2.new(1,0,0, height or 32),
-          BackgroundColor3 = T.Bg,
+          Size                   = UDim2.new(1,0,0, height or 32),
+          BackgroundColor3       = T.Bg,
           BackgroundTransparency = 1,
-          BorderSizePixel  = 0,
-          Parent           = ItemsFrame,
+          BorderSizePixel        = 0,
+          Parent                 = ItemsFrame,
         })
         r.MouseEnter:Connect(function() r.BackgroundTransparency = 0.5; r.BackgroundColor3 = T.Surface2 end)
         r.MouseLeave:Connect(function() r.BackgroundTransparency = 1 end)
@@ -593,52 +533,51 @@ function NyxLib:CreateWindow(title, toggleKey)
         return r
       end
 
-      local function RowLabel(parent, text, dim)
+      local function RowLabel(parent, text)
         return New("TextLabel", {
-          Size              = UDim2.new(0.6,0,1,0),
-          Position          = UDim2.fromOffset(10,0),
+          Size                   = UDim2.new(0.6,0,1,0),
+          Position               = UDim2.fromOffset(10,0),
           BackgroundTransparency = 1,
-          Text              = text,
-          TextColor3        = dim and T.TextDim or T.Text,
-          Font              = Enum.Font.Gotham,
-          TextSize          = 12,
-          TextXAlignment    = Enum.TextXAlignment.Left,
-          TextTruncate      = Enum.TextTruncate.AtEnd,
-          Parent            = parent,
+          Text                   = text,
+          TextColor3             = T.Text,
+          Font                   = Enum.Font.Gotham,
+          TextSize               = 12,
+          TextXAlignment         = Enum.TextXAlignment.Left,
+          TextTruncate           = Enum.TextTruncate.AtEnd,
+          Parent                 = parent,
         })
       end
 
-      -- ── LABEL ─────────────────────────────────────────────────────────────
+      -- LABEL
       function Box:AddLabel(text)
         local r = Row(28)
         r.BackgroundTransparency = 1
-        r.MouseEnter:Connect(function() end) -- no hover
-        r.MouseLeave:Connect(function() end)
         New("TextLabel", {
-          Size              = UDim2.new(1,-16,1,0),
-          Position          = UDim2.fromOffset(10,0),
+          Size                   = UDim2.new(1,-16,1,0),
+          Position               = UDim2.fromOffset(10,0),
           BackgroundTransparency = 1,
-          Text              = text,
-          TextColor3        = T.TextDim,
-          Font              = Enum.Font.Gotham,
-          TextSize          = 11,
-          TextXAlignment    = Enum.TextXAlignment.Left,
-          TextWrapped       = true,
-          Parent            = r,
+          Text                   = text,
+          TextColor3             = T.TextDim,
+          Font                   = Enum.Font.Gotham,
+          TextSize               = 11,
+          TextXAlignment         = Enum.TextXAlignment.Left,
+          TextWrapped            = true,
+          Parent                 = r,
         })
-        local c = { lbl = r:FindFirstChildOfClass("TextLabel") }
-        function c:Set(t) self.lbl.Text = t end
+        local lbl = r:FindFirstChildOfClass("TextLabel")
+        local c = {}
+        function c:Set(t) lbl.Text = t end
         return c
       end
 
-      -- ── SEPARATOR ─────────────────────────────────────────────────────────
+      -- SEPARATOR
       function Box:AddSeparator(text)
         local r = New("Frame", {
-          Size                  = UDim2.new(1,0,0,22),
+          Size                   = UDim2.new(1,0,0,22),
           BackgroundTransparency = 1,
-          Parent                = ItemsFrame,
+          Parent                 = ItemsFrame,
         })
-        local line = New("Frame", {
+        New("Frame", {
           Size             = UDim2.new(1,-16,0,1),
           Position         = UDim2.new(0,8,0.5,0),
           BackgroundColor3 = T.Border,
@@ -647,21 +586,21 @@ function NyxLib:CreateWindow(title, toggleKey)
         })
         if text then
           New("TextLabel", {
-            Size              = UDim2.new(0,0,1,0),
-            Position          = UDim2.fromOffset(14,0),
-            AutomaticSize     = Enum.AutomaticSize.X,
-            BackgroundColor3  = T.Surface,
+            Size                   = UDim2.new(0,0,1,0),
+            Position               = UDim2.fromOffset(14,0),
+            AutomaticSize          = Enum.AutomaticSize.X,
+            BackgroundColor3       = T.Surface,
             BackgroundTransparency = 0,
-            Text              = " " .. text .. " ",
-            TextColor3        = T.TextMute,
-            Font              = Enum.Font.GothamBold,
-            TextSize          = 10,
-            Parent            = r,
+            Text                   = " " .. text .. " ",
+            TextColor3             = T.TextMute,
+            Font                   = Enum.Font.GothamBold,
+            TextSize               = 10,
+            Parent                 = r,
           })
         end
       end
 
-      -- ── TOGGLE ────────────────────────────────────────────────────────────
+      -- TOGGLE
       function Box:AddToggle(id, text, default, callback)
         local value = default or false
         callback    = callback or function() end
@@ -706,11 +645,11 @@ function NyxLib:CreateWindow(title, toggleKey)
         Apply(value)
 
         local Click = New("TextButton", {
-          Size                  = UDim2.fromScale(1,1),
+          Size                   = UDim2.fromScale(1,1),
           BackgroundTransparency = 1,
-          Text                  = "",
-          ZIndex                = 2,
-          Parent                = r,
+          Text                   = "",
+          ZIndex                 = 2,
+          Parent                 = r,
         })
         Click.MouseButton1Click:Connect(function() Apply(not value) end)
 
@@ -720,7 +659,7 @@ function NyxLib:CreateWindow(title, toggleKey)
         return ctrl
       end
 
-      -- ── SLIDER ────────────────────────────────────────────────────────────
+      -- SLIDER
       function Box:AddSlider(id, text, min, max, default, step, callback)
         min      = min      or 0
         max      = max      or 100
@@ -732,35 +671,33 @@ function NyxLib:CreateWindow(title, toggleKey)
         local r     = Row(44)
         Pad(r,6,6,10,10)
 
-        -- top row: label + value
         local Top = New("Frame", {
-          Size                  = UDim2.new(1,0,0,16),
+          Size                   = UDim2.new(1,0,0,16),
           BackgroundTransparency = 1,
-          Parent                = r,
+          Parent                 = r,
         })
         New("TextLabel", {
-          Size              = UDim2.new(0.7,0,1,0),
+          Size                   = UDim2.new(0.7,0,1,0),
           BackgroundTransparency = 1,
-          Text              = text,
-          TextColor3        = T.Text,
-          Font              = Enum.Font.Gotham,
-          TextSize          = 12,
-          TextXAlignment    = Enum.TextXAlignment.Left,
-          Parent            = Top,
+          Text                   = text,
+          TextColor3             = T.Text,
+          Font                   = Enum.Font.Gotham,
+          TextSize               = 12,
+          TextXAlignment         = Enum.TextXAlignment.Left,
+          Parent                 = Top,
         })
         local ValLbl = New("TextLabel", {
-          Size              = UDim2.new(0.3,0,1,0),
-          Position          = UDim2.new(0.7,0,0,0),
+          Size                   = UDim2.new(0.3,0,1,0),
+          Position               = UDim2.new(0.7,0,0,0),
           BackgroundTransparency = 1,
-          Text              = tostring(value),
-          TextColor3        = T.AccentLt,
-          Font              = Enum.Font.GothamBold,
-          TextSize          = 11,
-          TextXAlignment    = Enum.TextXAlignment.Right,
-          Parent            = Top,
+          Text                   = tostring(value),
+          TextColor3             = T.AccentLt,
+          Font                   = Enum.Font.GothamBold,
+          TextSize               = 11,
+          TextXAlignment         = Enum.TextXAlignment.Right,
+          Parent                 = Top,
         })
 
-        -- track
         local Track = New("Frame", {
           Size             = UDim2.new(1,0,0,3),
           Position         = UDim2.fromOffset(0,24),
@@ -792,15 +729,14 @@ function NyxLib:CreateWindow(title, toggleKey)
           v = math.clamp(math.round((v - min) / step) * step + min, min, max)
           value = v
           local pct = (v - min) / (max - min)
-          Fill.Size          = UDim2.new(pct, 0, 1, 0)
-          Knob.Position      = UDim2.new(pct, -6, 0.5, -6)
-          ValLbl.Text        = tostring(v)
+          Fill.Size     = UDim2.new(pct, 0, 1, 0)
+          Knob.Position = UDim2.new(pct, -6, 0.5, -6)
+          ValLbl.Text   = tostring(v)
           callback(v)
         end
 
         SetValue(value)
 
-        -- input handling — InputBegan on the track, global move/end
         local dragging = false
         local function FromMouse(x)
           local abs = Track.AbsolutePosition.X
@@ -811,8 +747,7 @@ function NyxLib:CreateWindow(title, toggleKey)
 
         Track.InputBegan:Connect(function(inp)
           if inp.UserInputType == Enum.UserInputType.MouseButton1 then
-            dragging = true
-            FromMouse(inp.Position.X)
+            dragging = true; FromMouse(inp.Position.X)
           end
         end)
         UserInputService.InputChanged:Connect(function(inp)
@@ -830,7 +765,7 @@ function NyxLib:CreateWindow(title, toggleKey)
         return ctrl
       end
 
-      -- ── BUTTON ────────────────────────────────────────────────────────────
+      -- BUTTON
       function Box:AddButton(text, callback, style)
         callback = callback or function() end
         local isDanger = style == "danger"
@@ -861,25 +796,24 @@ function NyxLib:CreateWindow(title, toggleKey)
           Btn.BackgroundColor3 = normalBg
           Btn.TextColor3       = normalTxt
         end)
-        Btn.MouseButton1Click:Connect(function()
-          task.spawn(callback)
-        end)
+        Btn.MouseButton1Click:Connect(function() task.spawn(callback) end)
 
         return {}
       end
 
-      -- ── DROPDOWN ──────────────────────────────────────────────────────────
-      -- Uses a separate top-level frame parented to Root so clipping isn't an issue
+      -- DROPDOWN
+      -- FIX: use a clicked-item flag so the outside-click handler can't fire
+      --      before the item's own MouseButton1Click has a chance to run.
       function Box:AddDropdown(id, text, options, default, callback)
         callback = callback or function() end
-        local value   = default or (options and options[1]) or ""
-        local isOpen  = false
+        local value        = default or (options and options[1]) or ""
+        local isOpen       = false
+        local itemClicked  = false   -- FIX: guard flag
 
         local r = Row(32)
         Pad(r,0,0,0,10)
         RowLabel(r, text)
 
-        -- the visible pill that shows current value
         local Pill = New("TextButton", {
           Size              = UDim2.fromOffset(120,22),
           Position          = UDim2.new(1,-130,0.5,-11),
@@ -893,55 +827,60 @@ function NyxLib:CreateWindow(title, toggleKey)
         Stroke(Pill, T.Border)
 
         local PillLbl = New("TextLabel", {
-          Size              = UDim2.new(1,-24,1,0),
-          Position          = UDim2.fromOffset(6,0),
+          Size                   = UDim2.new(1,-24,1,0),
+          Position               = UDim2.fromOffset(6,0),
           BackgroundTransparency = 1,
-          Text              = tostring(value),
-          TextColor3        = T.Text,
-          Font              = Enum.Font.Gotham,
-          TextSize          = 11,
-          TextXAlignment    = Enum.TextXAlignment.Left,
-          ZIndex            = 3,
-          Parent            = Pill,
+          Text                   = tostring(value),
+          TextColor3             = T.Text,
+          Font                   = Enum.Font.Gotham,
+          TextSize               = 11,
+          TextXAlignment         = Enum.TextXAlignment.Left,
+          ZIndex                 = 3,
+          Parent                 = Pill,
         })
         New("TextLabel", {
-          Size              = UDim2.fromOffset(16,22),
-          Position          = UDim2.new(1,-16,0,0),
+          Size                   = UDim2.fromOffset(16,22),
+          Position               = UDim2.new(1,-16,0,0),
           BackgroundTransparency = 1,
-          Text              = "▾",
-          TextColor3        = T.TextDim,
-          Font              = Enum.Font.GothamBold,
-          TextSize          = 10,
-          ZIndex            = 3,
-          Parent            = Pill,
+          Text                   = "▾",
+          TextColor3             = T.TextDim,
+          Font                   = Enum.Font.GothamBold,
+          TextSize               = 10,
+          ZIndex                 = 3,
+          Parent                 = Pill,
         })
 
-        -- dropdown list lives in Root so it escapes all clipping
+        -- DropList lives in GUI to escape all clipping
         local DropList = New("Frame", {
           Size             = UDim2.fromOffset(140, 0),
           BackgroundColor3 = T.Surface2,
           BorderSizePixel  = 0,
           ZIndex           = 50,
           Visible          = false,
-          Parent           = GUI, -- GUI = ScreenGui, no clipping
+          Parent           = GUI,
         })
         Corner(DropList, UDim.new(0,4))
         Stroke(DropList, T.BorderHi)
 
         local DropInner = New("ScrollingFrame", {
-          Size                  = UDim2.fromScale(1,1),
+          Size                   = UDim2.fromScale(1,1),
           BackgroundTransparency = 1,
-          BorderSizePixel       = 0,
-          ScrollBarThickness    = 2,
-          ScrollBarImageColor3  = T.BorderHi,
-          CanvasSize            = UDim2.new(0,0,0,0),
-          AutomaticCanvasSize   = Enum.AutomaticSize.Y,
-          ScrollingDirection    = Enum.ScrollingDirection.Y,
-          ZIndex                = 51,
-          Parent                = DropList,
+          BorderSizePixel        = 0,
+          ScrollBarThickness     = 2,
+          ScrollBarImageColor3   = T.BorderHi,
+          CanvasSize             = UDim2.new(0,0,0,0),
+          AutomaticCanvasSize    = Enum.AutomaticSize.Y,
+          ScrollingDirection     = Enum.ScrollingDirection.Y,
+          ZIndex                 = 51,
+          Parent                 = DropList,
         })
         List(DropInner, Enum.FillDirection.Vertical, UDim.new(0,1))
         Pad(DropInner, 4, 4, 4, 4)
+
+        local function CloseDropdown()
+          isOpen           = false
+          DropList.Visible = false
+        end
 
         local function RebuildItems()
           for _, c in ipairs(DropInner:GetChildren()) do
@@ -959,16 +898,16 @@ function NyxLib:CreateWindow(title, toggleKey)
             })
             Corner(item, UDim.new(0,2))
             New("TextLabel", {
-              Size              = UDim2.new(1,-8,1,0),
-              Position          = UDim2.fromOffset(8,0),
+              Size                   = UDim2.new(1,-8,1,0),
+              Position               = UDim2.fromOffset(8,0),
               BackgroundTransparency = 1,
-              Text              = tostring(opt),
-              TextColor3        = isSelected and T.AccentLt or T.TextDim,
-              Font              = isSelected and Enum.Font.GothamBold or Enum.Font.Gotham,
-              TextSize          = 11,
-              TextXAlignment    = Enum.TextXAlignment.Left,
-              ZIndex            = 53,
-              Parent            = item,
+              Text                   = tostring(opt),
+              TextColor3             = isSelected and T.AccentLt or T.TextDim,
+              Font                   = isSelected and Enum.Font.GothamBold or Enum.Font.Gotham,
+              TextSize               = 11,
+              TextXAlignment         = Enum.TextXAlignment.Left,
+              ZIndex                 = 53,
+              Parent                 = item,
             })
             item.MouseEnter:Connect(function()
               if opt ~= value then item.BackgroundColor3 = T.Surface3 end
@@ -976,16 +915,20 @@ function NyxLib:CreateWindow(title, toggleKey)
             item.MouseLeave:Connect(function()
               item.BackgroundColor3 = opt == value and T.AccentDim or T.Surface2
             end)
+            -- FIX: set flag BEFORE closing so the outside-click guard doesn't
+            --      steal this event.
+            item.MouseButton1Down:Connect(function()
+              itemClicked = true
+            end)
             item.MouseButton1Click:Connect(function()
-              value       = opt
+              itemClicked  = false
+              value        = opt
               PillLbl.Text = tostring(opt)
-              isOpen      = false
-              DropList.Visible = false
+              CloseDropdown()
               callback(opt)
               RebuildItems()
             end)
           end
-          -- cap height at 5 items
           local h = math.min(#(options or {}), 5) * 25 + 8
           DropList.Size = UDim2.fromOffset(140, h)
         end
@@ -1003,19 +946,22 @@ function NyxLib:CreateWindow(title, toggleKey)
             PositionDropList()
             DropList.Visible = true
           else
-            DropList.Visible = false
+            CloseDropdown()
           end
         end)
 
-        -- close when clicking outside
+        -- FIX: only close on outside click when no item was just pressed
         UserInputService.InputBegan:Connect(function(inp)
           if inp.UserInputType == Enum.UserInputType.MouseButton1 and isOpen then
-            -- small delay so item clicks register first
+            if itemClicked then
+              -- an item's MouseButton1Down already fired; let its Click handle it
+              return
+            end
             task.defer(function()
-              if isOpen then
-                isOpen = false
-                DropList.Visible = false
+              if isOpen and not itemClicked then
+                CloseDropdown()
               end
+              itemClicked = false
             end)
           end
         end)
@@ -1024,7 +970,7 @@ function NyxLib:CreateWindow(title, toggleKey)
 
         local ctrl = {}
         function ctrl:Set(v)
-          value = v
+          value        = v
           PillLbl.Text = tostring(v)
           RebuildItems()
           callback(v)
@@ -1033,7 +979,7 @@ function NyxLib:CreateWindow(title, toggleKey)
         function ctrl:SetOptions(opts)
           options = opts
           if not table.find(options, value) then
-            value = options[1]
+            value        = options[1]
             PillLbl.Text = tostring(value)
           end
           RebuildItems()
@@ -1041,7 +987,7 @@ function NyxLib:CreateWindow(title, toggleKey)
         return ctrl
       end
 
-      -- ── TEXTBOX ───────────────────────────────────────────────────────────
+      -- TEXTBOX
       function Box:AddTextbox(id, text, default, callback, liveUpdate)
         callback = callback or function() end
         local value = default or ""
@@ -1050,14 +996,14 @@ function NyxLib:CreateWindow(title, toggleKey)
         Pad(r,6,6,10,10)
 
         New("TextLabel", {
-          Size              = UDim2.new(1,0,0,16),
+          Size                   = UDim2.new(1,0,0,16),
           BackgroundTransparency = 1,
-          Text              = text,
-          TextColor3        = T.Text,
-          Font              = Enum.Font.Gotham,
-          TextSize          = 12,
-          TextXAlignment    = Enum.TextXAlignment.Left,
-          Parent            = r,
+          Text                   = text,
+          TextColor3             = T.Text,
+          Font                   = Enum.Font.Gotham,
+          TextSize               = 12,
+          TextXAlignment         = Enum.TextXAlignment.Left,
+          Parent                 = r,
         })
 
         local Box2 = New("TextBox", {
@@ -1081,9 +1027,7 @@ function NyxLib:CreateWindow(title, toggleKey)
         Box2.Focused:Connect(function()   St.Color = T.Accent   end)
         Box2.FocusLost:Connect(function(enter)
           St.Color = T.Border
-          if enter or liveUpdate then
-            value = Box2.Text; callback(value)
-          end
+          if enter or liveUpdate then value = Box2.Text; callback(value) end
         end)
         if liveUpdate then
           Box2:GetPropertyChangedSignal("Text"):Connect(function()
@@ -1097,7 +1041,7 @@ function NyxLib:CreateWindow(title, toggleKey)
         return ctrl
       end
 
-      -- ── KEYBIND ───────────────────────────────────────────────────────────
+      -- KEYBIND
       function Box:AddKeybind(id, text, default, callback)
         callback = callback or function() end
         local value     = default or Enum.KeyCode.Unknown
@@ -1123,7 +1067,7 @@ function NyxLib:CreateWindow(title, toggleKey)
         local KSt = Stroke(KBtn, T.BorderHi)
 
         KBtn.MouseButton1Click:Connect(function()
-          listening = true
+          listening       = true
           KBtn.Text       = "..."
           KBtn.TextColor3 = T.Accent
           KSt.Color       = T.Accent
@@ -1149,7 +1093,7 @@ function NyxLib:CreateWindow(title, toggleKey)
         return ctrl
       end
 
-      -- ── COLOR PICKER ──────────────────────────────────────────────────────
+      -- COLOR PICKER
       function Box:AddColorPicker(id, text, default, callback)
         callback = callback or function() end
         local value = default or Color3.new(1,1,1)
@@ -1172,7 +1116,6 @@ function NyxLib:CreateWindow(title, toggleKey)
         Corner(Preview, UDim.new(0,3))
         Stroke(Preview, T.BorderHi)
 
-        -- panel lives in GUI to avoid clipping
         local Panel = New("Frame", {
           Size             = UDim2.fromOffset(200, 100),
           BackgroundColor3 = T.Surface2,
@@ -1197,15 +1140,15 @@ function NyxLib:CreateWindow(title, toggleKey)
           Corner(bg, UDim.new(1,0))
           New("UIGradient", { Color = grad, Parent = bg })
           New("TextLabel", {
-            Size              = UDim2.fromOffset(28,8),
-            Position          = UDim2.fromOffset(-32,0),
+            Size                   = UDim2.fromOffset(28,8),
+            Position               = UDim2.fromOffset(-32,0),
             BackgroundTransparency = 1,
-            Text              = label,
-            TextColor3        = T.TextDim,
-            Font              = Enum.Font.GothamBold,
-            TextSize          = 10,
-            ZIndex            = 51,
-            Parent            = bg,
+            Text                   = label,
+            TextColor3             = T.TextDim,
+            Font                   = Enum.Font.GothamBold,
+            TextSize               = 10,
+            ZIndex                 = 51,
+            Parent                 = bg,
           })
           local thumb = New("Frame", {
             Size             = UDim2.fromOffset(10,10),
