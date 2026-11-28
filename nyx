@@ -60,7 +60,12 @@ local TI_SLOW = TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.
 local function New(cls, props)
   local o = Instance.new(cls)
   for k, v in pairs(props) do
-    if k ~= "Parent" then o[k] = v end
+    if k ~= "Parent" then
+      local ok, err = pcall(function() o[k] = v end)
+      if not ok then
+        warn("NyxLib/New: failed to set " .. tostring(k) .. " on " .. cls .. ": " .. tostring(err))
+      end
+    end
   end
   if props.Parent then o.Parent = props.Parent end
   return o
