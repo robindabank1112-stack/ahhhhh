@@ -362,8 +362,8 @@ function NyxLib:CreateWindow(title, toggleKey)
     return b
   end
 
-  local CloseBtn = CtrlBtn("✕", 8, true)
-  local MinBtn   = CtrlBtn("−", 32, false)
+  local CloseBtn = CtrlBtn("X", 8, true)
+  local MinBtn   = CtrlBtn("-", 32, false)
 
   Drag(Root, Titlebar)
 
@@ -372,7 +372,7 @@ function NyxLib:CreateWindow(title, toggleKey)
   MinBtn.MouseButton1Click:Connect(function()
     minimized = not minimized
     Root.Size = minimized and UDim2.fromOffset(W, 36) or UDim2.fromOffset(W, H)
-    MinBtn.Text = minimized and "□" or "−"
+    MinBtn.Text = minimized and "+" or "-"
   end)
   CloseBtn.MouseButton1Click:Connect(function()
     GUI:Destroy()
